@@ -1,0 +1,230 @@
+#![targets("x86_64-linux")]
+#![total]
+
+//! Optimized, proved Rattle kernels for `vim9jit`.
+//! Every function satisfies the exact `vim9jit_base` specification (`0` axioms).
+
+ghost { from native.List use get_or };
+ghost { from Rattle.vim9jit_base.specs use valid_lines, is_first_gt, is_span_result, kw_spec, line_flags_spec, is_peek_info_result };
+
+/// Hinted O(1) + O(log L) binary search for the first line index `k` with `lines[k] > p`.
+/// Holds for every arbitrary `hint: usize` (even stale or out-of-bounds).
+pub fn find_first_gt_opt(lines: &[u64], p: u64, hint: usize) -> usize
+    requires valid { valid_lines lines.now }
+    ensures { is_first_gt lines.now p result }
+{
+    let n = lines.len();
+
+    // Fast path 1: cursor still on cached row `hint`.
+    if hint < n && hint + 1 < n {
+        if lines[hint] <= p && p < lines[hint + 1] {
+            return hint + 1;
+        }
+        // Fast path 2: cursor advanced to the very next row `hint + 1`.
+        if hint + 2 < n && lines[hint + 1] <= p && p < lines[hint + 2] {
+            return hint + 2;
+        }
+    }
+
+    // Fallback: O(log L) binary search.
+    let mut lo: usize = 0;
+    let mut hi: usize = n;
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if lines[mid] <= p {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+/// Optimized `Lexer::make_span`: O(1) hinted `start_row` + O(1) same-line `end_row` + O(log L) fallback.
+pub fn make_span_opt(lines: &[u64], start: u64, end: u64, hint: usize, out: &mut [u64; 4]) -> u32
+    requires valid { valid_lines lines.now }
+    ensures { is_span_result lines.now start end result out.new }
+{
+    if start > end {
+        return 0;
+    }
+    let ks = find_first_gt_opt(lines, start, hint);
+    if ks == 0 || ks >= lines.len() {
+        return 0;
+    }
+    let start_row = ks - 1;
+    let ke = if end < lines[ks] {
+        ks
+    } else {
+        find_first_gt_opt(lines, end, ks)
+    };
+    if ke == 0 || ke >= lines.len() {
+        return 0;
+    }
+    let end_row = ke - 1;
+    out[0] = start_row as u64;
+    out[1] = start - lines[start_row];
+    out[2] = end_row as u64;
+    out[3] = end - lines[end_row];
+    1
+}
+
+/// Zero-allocation length-switched keyword classification.
+pub fn classify_keyword_opt(chars: &[u32]) -> u32
+    ensures { result ≡ kw_spec chars.now }
+{
+    let n = chars.len();
+    if n == 2 {
+        if chars[0] == 105 && chars[1] == 115 {
+            return 4;
+        }
+        return 0;
+    }
+    if n == 4 {
+        if chars[0] == 116 && chars[1] == 114 && chars[2] == 117 && chars[3] == 101 {
+            return 1;
+        }
+        if chars[0] == 110 && chars[1] == 117 && chars[2] == 108 && chars[3] == 108 {
+            return 3;
+        }
+        return 0;
+    }
+    if n == 5 {
+        if chars[0] == 102 && chars[1] == 97 && chars[2] == 108 && chars[3] == 115 && chars[4] == 101 {
+            return 2;
+        }
+        if chars[0] == 105 && chars[1] == 115 && chars[2] == 110 && chars[3] == 111 && chars[4] == 116 {
+            return 5;
+        }
+        return 0;
+    }
+    if n == 6 {
+        if chars[0] == 110
+            && chars[1] == 111
+            && chars[2] == 114
+            && chars[3] == 109
+            && chars[4] == 97
+            && chars[5] == 108
+        {
+            return 6;
+        }
+        return 0;
+    }
+    0
+}
+
+/// Single-pass line classification replacing 3 separate token-stream scans.
+pub fn line_flags_opt(kinds: &[u8]) -> u8
+    ensures { result ≡ line_flags_spec kinds.now }
+{
+    let mut has_lparen: bool = false;
+    let mut has_assign: bool = false;
+    let mut has_arrow: bool = false;
+    for &k in kinds {
+        if k == 0 || k == 1 {
+            break;
+        }
+        if k == 4 {
+            has_lparen = true;
+        } else if k == 5 {
+            has_assign = true;
+        } else if k == 3 {
+            has_arrow = true;
+        }
+    }
+    let b0 = if has_lparen { 1u8 } else { 0u8 };
+    let b1 = if has_assign { 2u8 } else { 0u8 };
+    let b2 = if has_arrow { 4u8 } else { 0u8 };
+    b0 + b1 + b2
+}
+
+/// Optimized `Parser::peek_info`: O(1) non-whitespace/non-comment fast path + single-pass fallback.
+pub fn peek_info_opt(kinds: &[u8], out: &mut [u8; 4])
+    requires nonempty { 2 ≤ length kinds.now }
+    ensures { is_peek_info_result kinds.now out.new }
+{
+    let next = kinds[1];
+    // Fast path: most tokens are neither Eol (1) nor Comment (2).
+    if next != 1 && next != 2 {
+        out[0] = next;
+        out[1] = next;
+        out[2] = next;
+        out[3] = 0;
+        return;
+    }
+
+    let mut i_ws: usize = 1;
+    let mut found_ws = false;
+    let mut i_cm: usize = 1;
+    let mut found_cm = false;
+    let mut idx: usize = 1;
+
+    while idx < kinds.len() {
+        let k = kinds[idx];
+        if k == 0 {
+            if !found_ws {
+                i_ws = idx;
+                found_ws = true;
+            }
+            if !found_cm {
+                i_cm = idx;
+                found_cm = true;
+            }
+            break;
+        }
+        if !found_ws && k != 1 {
+            i_ws = idx;
+            found_ws = true;
+        }
+        if !found_cm && k != 1 && k != 2 {
+            i_cm = idx;
+            found_cm = true;
+            break;
+        }
+        idx += 1;
+    }
+
+    if !found_ws {
+        i_ws = kinds.len();
+    }
+    if !found_cm {
+        i_cm = kinds.len();
+    }
+
+    let post_ws = if i_ws < kinds.len() { kinds[i_ws] } else { 0 };
+    let post_cm = if i_cm < kinds.len() { kinds[i_cm] } else { 0 };
+    let skipped = if post_cm == 3 {
+        if i_cm > 1 { 1u8 } else { 0u8 }
+    } else if i_ws > 1 {
+        1u8
+    } else {
+        0u8
+    };
+
+    out[0] = next;
+    out[1] = post_ws;
+    out[2] = post_cm;
+    out[3] = skipped;
+}
+
+#[test]
+fn test_opt_matches_base() {
+    let lines: [u64; 5] = [0, 10, 25, 40, 100];
+    let mut so: [u64; 4] = [0, 0, 0, 0];
+    let oko = make_span_opt(&lines, 26, 39, 1, &mut so);
+    assert!(oko == 1 && so[0] == 2 && so[1] == 1 && so[2] == 2 && so[3] == 14);
+
+    let oko_stale = make_span_opt(&lines, 26, 99, 999, &mut so);
+    assert!(oko_stale == 1 && so[0] == 2 && so[1] == 1 && so[2] == 3 && so[3] == 59);
+
+    let kw: [u32; 6] = [110, 111, 114, 109, 97, 108];
+    assert!(classify_keyword_opt(&kw) == 6);
+
+    let kinds: [u8; 5] = [6, 4, 3, 5, 1];
+    assert!(line_flags_opt(&kinds) == 7);
+
+    let mut po: [u8; 4] = [0, 0, 0, 0];
+    let pk: [u8; 3] = [6, 4, 1];
+    peek_info_opt(&pk, &mut po);
+    assert!(po[0] == 4 && po[1] == 4 && po[2] == 4 && po[3] == 0);
+}

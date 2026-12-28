@@ -1,0 +1,228 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some, take_next
+from native.List use elements, get_elem?, get_elem?-eq-get_or, get_or, lengths, set
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.vim9jit_base.specs use
+    eq_nat_list, first_non_ws_comment_idx, first_non_ws_idx, is_first_gt, is_peek_info_result,
+    is_span_result, kw_spec, valid_lines
+from Rattle.vim9jit_opt.crate.needs use
+    find_first_gt_opt-loop-lo-preserved-goal,
+    find_first_gt_opt-returns-then-p-lines-2-goal,
+    find_first_gt_opt-returns-then-p-lines-goal,
+    peek_info_opt-returns-goal
+
+-- Uniqueness of partition point `is_first_gt`: any two algorithms satisfying
+-- `is_first_gt xs p k` produce the exact same index `k`.
+pub first_gt_unique :
+    (xs : List ℕ) (p k1 k2 : ℕ)
+    → is_first_gt xs p k1 → is_first_gt xs p k2 → k1 ≡ k2
+first_gt_unique xs p k1 k2 h1 h2 =
+  let cases : (k1 < k2) ⊎ (k2 < k1) ⊎ (k1 ≡ k2) = omega in
+  elim cases
+    [ inl lt ↦ absurd (omega (h2.1 k1 lt, h1.2 omega))
+    | inr r ↦ elim r
+        [ inl gt ↦ absurd (omega (h1.1 k2 gt, h2.2 omega))
+        | inr eq ↦ eq
+        ]
+    ]
+
+-- Uniqueness of `make_span`: any two implementations satisfying `is_span_result`
+-- agree on `ok` and on all four output fields when `ok ≡ 1`.
+pub span_result_unique :
+    (xs : List ℕ) (start end ok1 ok2 : ℕ) (o1 o2 : List ℕ)
+    → is_span_result xs start end ok1 o1
+    → is_span_result xs start end ok2 o2
+    → (ok1 ≡ ok2)
+      × (ok1 ≡ 1 →
+         (get_or o1 0 0 ≡ get_or o2 0 0)
+         × (get_or o1 1 0 ≡ get_or o2 1 0)
+         × (get_or o1 2 0 ≡ get_or o2 2 0)
+         × (get_or o1 3 0 ≡ get_or o2 3 0))
+span_result_unique xs start end ok1 ok2 o1 o2 h1 h2 =
+  let ord : (start > end) ⊎ (start ≤ end) = omega in
+  elim ord
+    [ inl gt ↦ (grind (h1.1 gt, h2.1 gt), λ eq1. absurd (omega (h1.1 gt, eq1)))
+    | inr le ↦
+        let r1 = h1.2 le in
+        let r2 = h2.2 le in
+        let ks_eq : r1.0 ≡ r2.0 = first_gt_unique xs start r1.0 r2.0 r1.1 r2.1 in
+        let ks_ok : ((r1.0 < length xs) × (0 < r1.0)) ⊎ (ltb r1.0 (length xs) && ltb 0 r1.0 ≡ false) = grind in
+        elim ks_ok
+          [ inr bad_ks ↦
+              let o1_0 : ok1 ≡ 0 = r1.2 bad_ks in
+              let o2_0 : ok2 ≡ 0 = r2.2 (grind (ks_eq, bad_ks)) in
+              (grind (o1_0, o2_0), λ eq1. absurd (omega (o1_0, eq1)))
+          | inl good_ks ↦
+              let e1 = r1.3 good_ks.0 good_ks.1 in
+              let e2 = r2.3 (omega (ks_eq, good_ks.0)) (omega (ks_eq, good_ks.1)) in
+              let ke_eq : e1.0 ≡ e2.0 = first_gt_unique xs end e1.0 e2.0 e1.1 e2.1 in
+              let ke_ok : ((e1.0 < length xs) × (0 < e1.0)) ⊎ (ltb e1.0 (length xs) && ltb 0 e1.0 ≡ false) = grind in
+              elim ke_ok
+                [ inr bad_ke ↦
+                    let o1_0 : ok1 ≡ 0 = e1.2 bad_ke in
+                    let o2_0 : ok2 ≡ 0 = e2.2 (grind (ke_eq, bad_ke)) in
+                    (grind (o1_0, o2_0), λ eq1. absurd (omega (o1_0, eq1)))
+                | inl good_ke ↦
+                    let f1 = e1.3 good_ke.0 good_ke.1 in
+                    let f2 = e2.3 (omega (ke_eq, good_ke.0)) (omega (ke_eq, good_ke.1)) in
+                    ( grind (f1.0, f2.0)
+                    , λ _. (grind (f1.1, f2.1, ks_eq), grind (f1.2, f2.2, ks_eq), grind (f1.3, f2.3, ke_eq), grind (f1.4, f2.4, ke_eq))
+                    )
+                ]
+          ]
+    ]
+
+-- Helper for strictly increasing monotonicity: i ≤ j < len → xs[i] ≤ xs[j].
+pub valid_lines_mono :
+    (xs : List ℕ) → valid_lines xs → (i j : ℕ) → i ≤ j → j < length xs → get_or xs i 0 ≤ get_or xs j 0
+valid_lines_mono xs v i j le lt =
+  let c : (i < j) ⊎ (i ≡ j) = omega in
+  elim c
+    [ inl l ↦ omega (v.2 i j l lt)
+    | inr e ↦ grind (e)
+    ]
+
+-- Helper: eq_nat_list is false when lengths differ.
+pub eq_nat_list_len_ne : (xs ys : List ℕ) → length xs ≢ length ys → eq_nat_list xs ys ≡ false
+eq_nat_list_len_ne [] [] h = absurd (h refl)
+eq_nat_list_len_ne [] (_ ∷ _) _ = refl
+eq_nat_list_len_ne (_ ∷ _) [] _ = refl
+eq_nat_list_len_ne (a ∷ xs) (b ∷ ys) h = grind (eq_nat_list_len_ne xs ys)
+
+pub ruleset default_tactic = (auto, with_elements, elements, lengths, valid_lines_mono, eq_nat_list_len_ne)
+
+pub find_first_gt_opt-returns-then-p-lines {𝓁} : find_first_gt_opt-returns-then-p-lines-goal {𝓁}
+find_first_gt_opt-returns-then-p-lines known =
+  ( omega
+  , λ j lt.
+      let mono = valid_lines_mono known.args.lines.now known.requires.valid j known.args.hint omega omega in
+      grind (mono, get_elem?-eq-get_or known.args.lines.now 0 {n = known.args.hint} omega)
+  , λ _. grind (get_elem?-eq-get_or known.args.lines.now 0 {n = known.args.hint + 1} omega)
+  )
+
+pub find_first_gt_opt-returns-then-p-lines-2 {𝓁} : find_first_gt_opt-returns-then-p-lines-2-goal {𝓁}
+find_first_gt_opt-returns-then-p-lines-2 known =
+  ( omega
+  , λ j lt.
+      let mono = valid_lines_mono known.args.lines.now known.requires.valid j (known.args.hint + 1) omega omega in
+      grind (mono, get_elem?-eq-get_or known.args.lines.now 0 {n = known.args.hint + 1} omega)
+  , λ _. grind (get_elem?-eq-get_or known.args.lines.now 0 {n = known.args.hint + 2} omega)
+  )
+
+pub find_first_gt_opt-loop-lo-preserved {𝓁} : find_first_gt_opt-loop-lo-preserved-goal {𝓁}
+find_first_gt_opt-loop-lo-preserved known =
+  elim known.if-lines-p-2.branch
+    [ inl way ↦
+        ( omega
+        , omega
+        , λ j lt.
+            let mono = valid_lines_mono known.args.lines.now known.requires.valid j known.mid.result omega omega in
+            grind (mono, get_elem?-eq-get_or known.args.lines.now 0 {n = known.mid.result} omega)
+        , λ j h1 h2. known.loop-lo.invariant.3 j omega h2
+        )
+    | inr way ↦
+        ( omega
+        , omega
+        , λ j lt. known.loop-lo.invariant.2 j omega
+        , λ j h1 h2.
+            let mono = valid_lines_mono known.args.lines.now known.requires.valid known.mid.result j omega h2 in
+            grind (mono, get_elem?-eq-get_or known.args.lines.now 0 {n = known.mid.result} omega)
+        )
+    ]
+
+pub peek_info_opt-returns {𝓁} : peek_info_opt-returns-goal {𝓁}
+peek_info_opt-returns known =
+  ( grind (elements, lengths)
+  , known.if-not-found_ws-3.i_ws
+  , known.if-not-found_cm-3.i_cm
+  , elim known.after-loop-idx.branch
+      [ inl b1 ↦ elim known.if-not-found_ws-3.branch
+          [ inl w ↦ absurd (grind (b1.found_ws-is, b1.if-not-found_ws.branch))
+          | inr w ↦ elim b1.if-not-found_ws.branch
+              [ inl fw ↦ (omega, omega, λ j h1 h2. grind (known.loop-idx.invariant.2 fw.if-not-found_ws.is j h1 omega), λ h. grind (get_elem?-eq-get_or))
+              | inr fw ↦ grind (known.loop-idx.invariant.3 fw.if-not-found_ws.is)
+              ]
+          ]
+      | inr b2 ↦ elim b2
+          [ inl b3 ↦ elim known.if-not-found_ws-3.branch
+              [ inl w ↦ elim b3.after-if-not-found_ws.branch
+                  [ inl fw ↦ absurd (grind (b3.found_ws-is, fw.found_ws-is))
+                  | inr fw ↦ elim fw.not-then-not-found_ws.branch
+                      [ inl t1 ↦ absurd (grind (b3.found_ws-is, fw.found_ws-is, t1.if-not-found_ws-2.is))
+                      | inr t2 ↦ absurd (grind (b3.if-k-ne1-then-not-found_cm.is, t2.if-k-ne1.is))
+                      ]
+                  ]
+              | inr w ↦ elim b3.after-if-not-found_ws.branch
+                  [ inl fw ↦ (omega, omega, λ j h1 h2. grind (known.loop-idx.invariant.2 fw.if-not-found_ws-2.is j h1 omega), λ h. grind (get_elem?-eq-get_or))
+                  | inr fw ↦ elim fw.not-then-not-found_ws.branch
+                      [ inl t1 ↦ grind (known.loop-idx.invariant.3 t1.if-not-found_ws-2.is, fw.i_ws-is, b3.i_ws-is)
+                      | inr t2 ↦ absurd (grind (b3.if-k-ne1-then-not-found_cm.is, t2.if-k-ne1.is))
+                      ]
+                  ]
+              ]
+          | inr b4 ↦ elim known.if-not-found_ws-3.branch
+              [ inl w ↦ (omega, omega, λ j h1 h2. grind (known.loop-idx.invariant.2, b4.found_ws-is, b4.loop-idx-test.is), λ h. absurd omega)
+              | inr w ↦ grind (known.loop-idx.invariant.3, b4.found_ws-is, b4.i_ws-is)
+              ]
+          ]
+      ]
+  , elim known.after-loop-idx.branch
+      [ inl b1 ↦ elim known.if-not-found_cm-3.branch
+          [ inl w ↦ absurd (grind (b1.found_cm-is, b1.if-not-found_cm.branch))
+          | inr w ↦ elim b1.if-not-found_cm.branch
+              [ inl fc ↦ (omega, omega, λ j h1 h2. grind (known.loop-idx.invariant.4 fc.if-not-found_cm.is j h1 omega), λ h. grind (get_elem?-eq-get_or))
+              | inr fc ↦ grind (known.loop-idx.invariant.5 fc.if-not-found_cm.is)
+              ]
+          ]
+      | inr b2 ↦ elim b2
+          [ inl b3 ↦ elim known.if-not-found_cm-3.branch
+              [ inl w ↦ absurd (grind (b3.found_cm-is))
+              | inr w ↦ (omega, omega, λ j h1 h2. grind (known.loop-idx.invariant.4 b3.if-not-found_cm-2.is j h1 omega), λ h. grind (get_elem?-eq-get_or))
+              ]
+          | inr b4 ↦ elim known.if-not-found_cm-3.branch
+              [ inl w ↦ (omega, omega, λ j h1 h2. grind (known.loop-idx.invariant.4, b4.found_cm-is, b4.loop-idx-test.is), λ h. absurd omega)
+              | inr w ↦ absurd (grind (b4.found_cm-is))
+              ]
+          ]
+      ]
+  , grind (elements, lengths, get_elem?-eq-get_or)
+  , elim known.if-i_ws-len.branch
+      [ inl w ↦ grind (elements, lengths, get_elem?-eq-get_or)
+      | inr w ↦ grind (elements, lengths)
+      ]
+  , elim known.if-i_cm-len.branch
+      [ inl w ↦ grind (elements, lengths, get_elem?-eq-get_or)
+      | inr w ↦ grind (elements, lengths)
+      ]
+  , elim known.if-post_cm-eq3.branch
+      [ inl w1 ↦ elim w1.if-i_cm-gt1.branch
+          [ inl w2 ↦ elim known.if-i_cm-len.branch
+              [ inl w3 ↦ grind (elements, lengths, get_elem?-eq-get_or)
+              | inr w3 ↦ grind (elements, lengths)
+              ]
+          | inr w2 ↦ elim known.if-i_cm-len.branch
+              [ inl w3 ↦ grind (elements, lengths, get_elem?-eq-get_or)
+              | inr w3 ↦ grind (elements, lengths)
+              ]
+          ]
+      | inr w1 ↦ elim w1.if-i_ws-gt1.branch
+          [ inl w2 ↦ elim known.if-i_cm-len.branch
+              [ inl w3 ↦ grind (elements, lengths, get_elem?-eq-get_or)
+              | inr w3 ↦ grind (elements, lengths)
+              ]
+          | inr w2 ↦ elim known.if-i_cm-len.branch
+              [ inl w3 ↦ grind (elements, lengths, get_elem?-eq-get_or)
+              | inr w3 ↦ grind (elements, lengths)
+              ]
+          ]
+      ]
+  )

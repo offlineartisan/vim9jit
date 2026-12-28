@@ -1,0 +1,10 @@
+[workspace]
+
+[package]
+name = "vim9jit-rattle-harness"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+vim9-lexer = { path = "../../crates/vim9-lexer" }
+vim9-parser = { path = "../../crates/vim9-parser" }

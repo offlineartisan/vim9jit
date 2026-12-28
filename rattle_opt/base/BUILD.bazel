@@ -1,0 +1,15 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "vim9jit_base",
+    deps = [
+        "@rattle//library/std",
+    ],
+    visibility = ["//:__subpackages__"],
+)
+
+rattle_test(
+    name = "vim9jit_base_test",
+    size = "small",
+    crate = ":vim9jit_base",
+)

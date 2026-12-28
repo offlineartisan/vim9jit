@@ -1,0 +1,85 @@
+#![targets("x86_64-linux")]
+#![total]
+
+//! C ABI bridge exporting proved `vim9jit_base` and `vim9jit_opt` kernels.
+
+ghost { from Rattle.vim9jit_base.specs use valid_lines, is_span_result, kw_spec, line_flags_spec, is_peek_info_result };
+
+// ============================================================================
+// Baseline (`vim9jit_base`) exports
+// ============================================================================
+
+#[unsafe(no_mangle)]
+pub extern "C" fn vim9jit_rattle_make_span_base(
+    lines: &[u64],
+    start: u64,
+    end: u64,
+    out: &mut [u64; 4],
+) -> u32
+    requires valid { valid_lines lines.now }
+    ensures { is_span_result lines.now start end result out.new }
+{
+    vim9jit_base::make_span_base(lines, start, end, out)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn vim9jit_rattle_classify_keyword_base(chars: &[u32]) -> u32
+    ensures { result ≡ kw_spec chars.now }
+{
+    vim9jit_base::classify_keyword_base(chars)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn vim9jit_rattle_line_flags_base(kinds: &[u8]) -> u8
+    ensures { result ≡ line_flags_spec kinds.now }
+{
+    vim9jit_base::line_flags_base(kinds)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn vim9jit_rattle_peek_info_base(kinds: &[u8], out: &mut [u8; 4])
+    requires nonempty { 2 ≤ length kinds.now }
+    ensures { is_peek_info_result kinds.now out.new }
+{
+    vim9jit_base::peek_info_base(kinds, out)
+}
+
+// ============================================================================
+// Optimized (`vim9jit_opt`) exports
+// ============================================================================
+
+#[unsafe(no_mangle)]
+pub extern "C" fn vim9jit_rattle_make_span_opt(
+    lines: &[u64],
+    start: u64,
+    end: u64,
+    hint: usize,
+    out: &mut [u64; 4],
+) -> u32
+    requires valid { valid_lines lines.now }
+    ensures { is_span_result lines.now start end result out.new }
+{
+    vim9jit_opt::make_span_opt(lines, start, end, hint, out)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn vim9jit_rattle_classify_keyword_opt(chars: &[u32]) -> u32
+    ensures { result ≡ kw_spec chars.now }
+{
+    vim9jit_opt::classify_keyword_opt(chars)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn vim9jit_rattle_line_flags_opt(kinds: &[u8]) -> u8
+    ensures { result ≡ line_flags_spec kinds.now }
+{
+    vim9jit_opt::line_flags_opt(kinds)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn vim9jit_rattle_peek_info_opt(kinds: &[u8], out: &mut [u8; 4])
+    requires nonempty { 2 ≤ length kinds.now }
+    ensures { is_peek_info_result kinds.now out.new }
+{
+    vim9jit_opt::peek_info_opt(kinds, out)
+}

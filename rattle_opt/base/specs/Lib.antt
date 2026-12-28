@@ -1,0 +1,122 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from native.List use get_elem?, get_or
+
+-- Strictly increasing line-start offsets with lines[0] == 0 and non-empty.
+abbrev pub valid_lines : List ℕ → Type 0
+valid_lines xs =
+    (1 ≤ length xs)
+    × (get_or xs 0 0 ≡ 0)
+    × ((i j : ℕ) → i < j → j < length xs → get_or xs i 0 < get_or xs j 0)
+
+-- Exact specification of the partition point: first index k in 0..=len with lines[k] > p.
+abbrev pub is_first_gt : List ℕ → ℕ → ℕ → Type 0
+is_first_gt xs p k =
+    (k ≤ length xs)
+    × ((j : ℕ) → j < k → get_or xs j 0 ≤ p)
+    × (k < length xs → p < get_or xs k 0)
+
+-- Exact specification of make_span(lines, start, end) -> (ok, [srow, scol, erow, ecol]).
+abbrev pub is_span_result : List ℕ → ℕ → ℕ → ℕ → List ℕ → Type 0
+is_span_result xs start end ok out =
+    (length out ≡ 4)
+    × (start > end → ok ≡ 0)
+    × (start ≤ end →
+       (ks : ℕ)
+       × is_first_gt xs start ks
+       × (ltb ks (length xs) && ltb 0 ks ≡ false → ok ≡ 0)
+       × (ks < length xs → 0 < ks →
+          (ke : ℕ)
+          × is_first_gt xs end ke
+          × (ltb ke (length xs) && ltb 0 ke ≡ false → ok ≡ 0)
+          × (ke < length xs → 0 < ke →
+             (ok ≡ 1)
+             × (get_or out 0 0 ≡ ks - 1)
+             × (get_or out 1 0 ≡ start - get_or xs (ks - 1) 0)
+             × (get_or out 2 0 ≡ ke - 1)
+             × (get_or out 3 0 ≡ end - get_or xs (ke - 1) 0))))
+
+-- Exact specification of keyword classification on Unicode scalar values (u32).
+-- 1 = "true", 2 = "false", 3 = "null", 4 = "is", 5 = "isnot", 6 = "normal", 0 = other.
+abbrev pub eq_nat_list : List ℕ → List ℕ → Bool
+eq_nat_list [] [] = true
+eq_nat_list [] (_ ∷ _) = false
+eq_nat_list (_ ∷ _) [] = false
+eq_nat_list (a ∷ xs) (b ∷ ys) = eqb a b && eq_nat_list xs ys
+
+abbrev pub kw_true : List ℕ
+kw_true = 116 ∷ 114 ∷ 117 ∷ 101 ∷ []
+
+abbrev pub kw_false : List ℕ
+kw_false = 102 ∷ 97 ∷ 108 ∷ 115 ∷ 101 ∷ []
+
+abbrev pub kw_null : List ℕ
+kw_null = 110 ∷ 117 ∷ 108 ∷ 108 ∷ []
+
+abbrev pub kw_is : List ℕ
+kw_is = 105 ∷ 115 ∷ []
+
+abbrev pub kw_isnot : List ℕ
+kw_isnot = 105 ∷ 115 ∷ 110 ∷ 111 ∷ 116 ∷ []
+
+abbrev pub kw_normal : List ℕ
+kw_normal = 110 ∷ 111 ∷ 114 ∷ 109 ∷ 97 ∷ 108 ∷ []
+
+abbrev pub kw_spec : List ℕ → ℕ
+kw_spec cs =
+    cond (eq_nat_list cs kw_true) 1
+      (cond (eq_nat_list cs kw_false) 2
+        (cond (eq_nat_list cs kw_null) 3
+          (cond (eq_nat_list cs kw_is) 4
+            (cond (eq_nat_list cs kw_isnot) 5
+              (cond (eq_nat_list cs kw_normal) 6 0)))))
+
+-- Parser line-scan specification:
+-- Token kind tags: 0 = Eof, 1 = Eol, 2 = Comment, 3 = MethodArrow, 4 = LeftParen, 5 = Assignment.
+abbrev pub line_has : ℕ → List ℕ → Bool
+line_has _ [] = false
+line_has target (k ∷ rest) =
+    cond (eqb k 0 || eqb k 1) false
+      (cond (eqb k target) true (line_has target rest))
+
+abbrev pub b2n : Bool → ℕ
+b2n true = 1
+b2n false = 0
+
+abbrev pub line_flags_spec : List ℕ → ℕ
+line_flags_spec xs =
+    b2n (line_has 4 xs) + 2 * b2n (line_has 5 xs) + 4 * b2n (line_has 3 xs)
+
+-- Parser peek_info specification over token-kind slice starting at index 1.
+-- Token kind tags: 0 = Eof, 1 = Eol, 2 = Comment, 3 = MethodArrow, other >= 4.
+abbrev pub first_non_ws_idx : List ℕ → ℕ → ℕ → Type 0
+first_non_ws_idx xs start k =
+    (start ≤ k)
+    × (k ≤ length xs)
+    × ((j : ℕ) → start ≤ j → j < k → eqb (get_or xs j 0) 1 ≡ true)
+    × (k < length xs → eqb (get_or xs k 0) 1 ≡ false)
+
+abbrev pub first_non_ws_comment_idx : List ℕ → ℕ → ℕ → Type 0
+first_non_ws_comment_idx xs start k =
+    (start ≤ k)
+    × (k ≤ length xs)
+    × ((j : ℕ) → start ≤ j → j < k → (eqb (get_or xs j 0) 1 || eqb (get_or xs j 0) 2) ≡ true)
+    × (k < length xs → (eqb (get_or xs k 0) 1 || eqb (get_or xs k 0) 2) ≡ false)
+
+-- Result array [next_kind, post_ws_kind, post_comment_kind, skipped]
+abbrev pub is_peek_info_result : List ℕ → List ℕ → Type 0
+is_peek_info_result xs out =
+    (length out ≡ 4)
+    × (i_ws i_cm : ℕ)
+    × first_non_ws_idx xs 1 i_ws
+    × first_non_ws_comment_idx xs 1 i_cm
+    × (get_or out 0 0 ≡ get_or xs 1 0)
+    × (get_or out 1 0 ≡ cond (ltb i_ws (length xs)) (get_or xs i_ws 0) 0)
+    × (get_or out 2 0 ≡ cond (ltb i_cm (length xs)) (get_or xs i_cm 0) 0)
+    × (get_or out 3 0 ≡
+        cond (eqb (cond (ltb i_cm (length xs)) (get_or xs i_cm 0) 0) 3)
+          (cond (ltb 1 i_cm) 1 0)
+          (cond (ltb 1 i_ws) 1 0))

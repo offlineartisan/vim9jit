@@ -1,0 +1,47 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from native.List use drop, elements, get_elem?, get_or, lengths, take
+from Rattle.vim9jit_base.crate.given use
+    find_first_gt_linear-given, line_contains_one-given, peek_info_base-given, slice_eq-given
+from Rattle.vim9jit_base.specs use
+    eq_nat_list, first_non_ws_comment_idx, first_non_ws_idx, line_has
+
+abbrev pub find_first_gt_linear {𝓁} : find_first_gt_linear-given {𝓁, _}
+find_first_gt_linear = record {
+  loop-i = λ now.
+    (now.i ≤ length now.lines.now)
+    × ((j : ℕ) → j < now.i → get_or now.lines.now j 0 ≤ now.p);
+  loop-i-measure = λ now. length now.lines - now.i;
+}
+
+abbrev pub slice_eq {𝓁} : slice_eq-given {𝓁, _}
+slice_eq = record {
+  loop-i = λ now.
+    (now.i ≤ length now.a.now)
+    × (length now.a.now ≡ length now.b.now)
+    × (eq_nat_list now.a.now now.b.now ≡ eq_nat_list (drop now.i now.a.now) (drop now.i now.b.now));
+  loop-i-measure = λ now. length now.a - now.i;
+}
+
+abbrev pub line_contains_one {𝓁} : line_contains_one-given {𝓁, _}
+line_contains_one = record {
+  loop-k = λ now. line_has now.target now.k-iterator ≡ line_has now.target now.kinds.now;
+}
+
+abbrev pub peek_info_base {𝓁} : peek_info_base-given {𝓁, _}
+peek_info_base = record {
+  loop-idx = λ now.
+    (1 ≤ now.idx)
+    × (now.idx ≤ length now.kinds.now)
+    × (now.found_ws ≡ false → (j : ℕ) → 1 ≤ j → j < now.idx → eqb (get_or now.kinds.now j 0) 1 ≡ true)
+    × (now.found_ws ≡ true → first_non_ws_idx now.kinds.now 1 now.i_ws)
+    × (now.found_cm ≡ false → (j : ℕ) → 1 ≤ j → j < now.idx → (eqb (get_or now.kinds.now j 0) 1 || eqb (get_or now.kinds.now j 0) 2) ≡ true)
+    × (now.found_cm ≡ true → first_non_ws_comment_idx now.kinds.now 1 now.i_cm);
+  loop-idx-measure = λ now. length now.kinds - now.idx;
+}

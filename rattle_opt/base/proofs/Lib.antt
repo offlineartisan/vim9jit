@@ -1,0 +1,117 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some, take_next
+from native.List use elements, get_elem?, get_elem?-eq-get_or, get_or, lengths, set
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.vim9jit_base.specs use eq_nat_list
+from Rattle.vim9jit_base.crate.needs use peek_info_base-returns-goal
+
+pub eq_nat_list_diff_len : (xs ys : List ℕ) → length xs ≢ length ys → eq_nat_list xs ys ≡ false
+eq_nat_list_diff_len [] [] h = absurd (h refl)
+eq_nat_list_diff_len [] (_ ∷ _) _ = refl
+eq_nat_list_diff_len (_ ∷ _) [] _ = refl
+eq_nat_list_diff_len (a ∷ xs) (b ∷ ys) h = grind (eq_nat_list_diff_len xs ys)
+
+pub drop_len_nil : (xs : List ℕ) (n : ℕ) → length xs ≤ n → drop n xs ≡ []
+drop_len_nil xs n h = grind (elements, lengths)
+
+pub drop_cons_get : (xs : List ℕ) (n : ℕ) → n < length xs → drop n xs ≡ get_or xs n 0 ∷ drop (n + 1) xs
+drop_cons_get xs n h = drop_next xs n (get_elem?-eq-get_or xs 0 {n = n} h)
+
+pub ruleset default_tactic = (auto, with_elements, elements, lengths, eq_nat_list_diff_len, drop_len_nil, drop_cons_get)
+
+pub peek_info_base-returns {𝓁} : peek_info_base-returns-goal {𝓁}
+peek_info_base-returns known =
+  ( grind (elements, lengths)
+  , known.if-not-found_ws-3.i_ws
+  , known.if-not-found_cm-3.i_cm
+  , elim known.after-loop-idx.branch
+      [ inl b1 ↦ elim known.if-not-found_ws-3.branch
+          [ inl w ↦ absurd (grind (b1.found_ws-is, b1.if-not-found_ws.branch))
+          | inr w ↦ elim b1.if-not-found_ws.branch
+              [ inl fw ↦ (omega, omega, λ j h1 h2. grind (known.loop-idx.invariant.2 fw.if-not-found_ws.is j h1 omega), λ h. grind (get_elem?-eq-get_or))
+              | inr fw ↦ grind (known.loop-idx.invariant.3 fw.if-not-found_ws.is)
+              ]
+          ]
+      | inr b2 ↦ elim b2
+          [ inl b3 ↦ elim known.if-not-found_ws-3.branch
+              [ inl w ↦ elim b3.after-if-not-found_ws.branch
+                  [ inl fw ↦ absurd (grind (b3.found_ws-is, fw.found_ws-is))
+                  | inr fw ↦ elim fw.not-then-not-found_ws.branch
+                      [ inl t1 ↦ absurd (grind (b3.found_ws-is, fw.found_ws-is, t1.if-not-found_ws-2.is))
+                      | inr t2 ↦ absurd (grind (b3.if-k-ne1-then-not-found_cm.is, t2.if-k-ne1.is))
+                      ]
+                  ]
+              | inr w ↦ elim b3.after-if-not-found_ws.branch
+                  [ inl fw ↦ (omega, omega, λ j h1 h2. grind (known.loop-idx.invariant.2 fw.if-not-found_ws-2.is j h1 omega), λ h. grind (get_elem?-eq-get_or))
+                  | inr fw ↦ elim fw.not-then-not-found_ws.branch
+                      [ inl t1 ↦ grind (known.loop-idx.invariant.3 t1.if-not-found_ws-2.is, fw.i_ws-is, b3.i_ws-is)
+                      | inr t2 ↦ absurd (grind (b3.if-k-ne1-then-not-found_cm.is, t2.if-k-ne1.is))
+                      ]
+                  ]
+              ]
+          | inr b4 ↦ elim known.if-not-found_ws-3.branch
+              [ inl w ↦ (omega, omega, λ j h1 h2. grind (known.loop-idx.invariant.2, b4.found_ws-is, b4.loop-idx-test.is), λ h. absurd omega)
+              | inr w ↦ grind (known.loop-idx.invariant.3, b4.found_ws-is, b4.i_ws-is)
+              ]
+          ]
+      ]
+  , elim known.after-loop-idx.branch
+      [ inl b1 ↦ elim known.if-not-found_cm-3.branch
+          [ inl w ↦ absurd (grind (b1.found_cm-is, b1.if-not-found_cm.branch))
+          | inr w ↦ elim b1.if-not-found_cm.branch
+              [ inl fc ↦ (omega, omega, λ j h1 h2. grind (known.loop-idx.invariant.4 fc.if-not-found_cm.is j h1 omega), λ h. grind (get_elem?-eq-get_or))
+              | inr fc ↦ grind (known.loop-idx.invariant.5 fc.if-not-found_cm.is)
+              ]
+          ]
+      | inr b2 ↦ elim b2
+          [ inl b3 ↦ elim known.if-not-found_cm-3.branch
+              [ inl w ↦ absurd (grind (b3.found_cm-is))
+              | inr w ↦ (omega, omega, λ j h1 h2. grind (known.loop-idx.invariant.4 b3.if-not-found_cm-2.is j h1 omega), λ h. grind (get_elem?-eq-get_or))
+              ]
+          | inr b4 ↦ elim known.if-not-found_cm-3.branch
+              [ inl w ↦ (omega, omega, λ j h1 h2. grind (known.loop-idx.invariant.4, b4.found_cm-is, b4.loop-idx-test.is), λ h. absurd omega)
+              | inr w ↦ absurd (grind (b4.found_cm-is))
+              ]
+          ]
+      ]
+  , grind (elements, lengths, get_elem?-eq-get_or)
+  , elim known.if-i_ws-len.branch
+      [ inl w ↦ grind (elements, lengths, get_elem?-eq-get_or)
+      | inr w ↦ grind (elements, lengths)
+      ]
+  , elim known.if-i_cm-len.branch
+      [ inl w ↦ grind (elements, lengths, get_elem?-eq-get_or)
+      | inr w ↦ grind (elements, lengths)
+      ]
+  , elim known.if-post_cm-eq3.branch
+      [ inl w1 ↦ elim w1.if-i_cm-gt1.branch
+          [ inl w2 ↦ elim known.if-i_cm-len.branch
+              [ inl w3 ↦ grind (elements, lengths, get_elem?-eq-get_or)
+              | inr w3 ↦ grind (elements, lengths)
+              ]
+          | inr w2 ↦ elim known.if-i_cm-len.branch
+              [ inl w3 ↦ grind (elements, lengths, get_elem?-eq-get_or)
+              | inr w3 ↦ grind (elements, lengths)
+              ]
+          ]
+      | inr w1 ↦ elim w1.if-i_ws-gt1.branch
+          [ inl w2 ↦ elim known.if-i_cm-len.branch
+              [ inl w3 ↦ grind (elements, lengths, get_elem?-eq-get_or)
+              | inr w3 ↦ grind (elements, lengths)
+              ]
+          | inr w2 ↦ elim known.if-i_cm-len.branch
+              [ inl w3 ↦ grind (elements, lengths, get_elem?-eq-get_or)
+              | inr w3 ↦ grind (elements, lengths)
+              ]
+          ]
+      ]
+  )

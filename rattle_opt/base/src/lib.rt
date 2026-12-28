@@ -1,0 +1,196 @@
+#![targets("x86_64-linux")]
+#![total]
+
+//! Baseline (upstream-equivalent) Rattle models for `vim9jit` hot kernels.
+
+ghost { from native.List use get_or };
+
+/// Upstream linear scan for the first line index `i >= start_idx` with `lines[i] > p`.
+pub fn find_first_gt_linear(lines: &[u64], p: u64, start_idx: usize) -> usize
+    requires valid { specs.valid_lines lines.now }
+    requires bound { start_idx ≤ length lines.now }
+    requires prefix { (j : ℕ) → j < start_idx → get_or lines.now j 0 ≤ p }
+    ensures { specs.is_first_gt lines.now p result }
+{
+    let mut i = start_idx;
+    while i < lines.len() {
+        if lines[i] > p {
+            return i;
+        }
+        i += 1;
+    }
+    lines.len()
+}
+
+/// Upstream `Lexer::make_span` line/column resolution using two linear scans.
+pub fn make_span_base(lines: &[u64], start: u64, end: u64, out: &mut [u64; 4]) -> u32
+    requires valid { specs.valid_lines lines.now }
+    ensures { specs.is_span_result lines.now start end result out.new }
+{
+    if start > end {
+        return 0;
+    }
+    let ks = find_first_gt_linear(lines, start, 0);
+    if ks == 0 || ks >= lines.len() {
+        return 0;
+    }
+    let start_row = ks - 1;
+    let ke = find_first_gt_linear(lines, end, start_row);
+    if ke == 0 || ke >= lines.len() {
+        return 0;
+    }
+    let end_row = ke - 1;
+    out[0] = start_row as u64;
+    out[1] = start - lines[start_row];
+    out[2] = end_row as u64;
+    out[3] = end - lines[end_row];
+    1
+}
+
+fn slice_eq(a: &[u32], b: &[u32]) -> bool
+    ensures { result ≡ specs.eq_nat_list a.now b.now }
+{
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i: usize = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Upstream sequential keyword classification in `Lexer::read_identifier`.
+pub fn classify_keyword_base(chars: &[u32]) -> u32
+    ensures { result ≡ specs.kw_spec chars.now }
+{
+    let kw_true: [u32; 4] = [116, 114, 117, 101];
+    let kw_false: [u32; 5] = [102, 97, 108, 115, 101];
+    let kw_null: [u32; 4] = [110, 117, 108, 108];
+    let kw_is: [u32; 2] = [105, 115];
+    let kw_isnot: [u32; 5] = [105, 115, 110, 111, 116];
+    let kw_normal: [u32; 6] = [110, 111, 114, 109, 97, 108];
+
+    if slice_eq(chars, &kw_true) {
+        1
+    } else if slice_eq(chars, &kw_false) {
+        2
+    } else if slice_eq(chars, &kw_null) {
+        3
+    } else if slice_eq(chars, &kw_is) {
+        4
+    } else if slice_eq(chars, &kw_isnot) {
+        5
+    } else if slice_eq(chars, &kw_normal) {
+        6
+    } else {
+        0
+    }
+}
+
+/// Upstream multi-pass line scanner helper (one pass per target kind).
+fn line_contains_one(kinds: &[u8], target: u8) -> bool
+    ensures { result ≡ specs.line_has target kinds.now }
+{
+    for &k in kinds {
+        if k == 0 || k == 1 {
+            return false;
+        }
+        if k == target {
+            return true;
+        }
+    }
+    false
+}
+
+/// Upstream 3-pass line classification (`LeftParen`, `Assignment`, `MethodArrow`).
+pub fn line_flags_base(kinds: &[u8]) -> u8
+    ensures { result ≡ specs.line_flags_spec kinds.now }
+{
+    let has_lparen = if line_contains_one(kinds, 4) { 1u8 } else { 0u8 };
+    let has_assign = if line_contains_one(kinds, 5) { 2u8 } else { 0u8 };
+    let has_arrow = if line_contains_one(kinds, 3) { 4u8 } else { 0u8 };
+    has_lparen + has_assign + has_arrow
+}
+
+/// Upstream `Parser::peek_info` lookahead scan over token kind tags.
+pub fn peek_info_base(kinds: &[u8], out: &mut [u8; 4])
+    requires nonempty { 2 ≤ length kinds.now }
+    ensures { specs.is_peek_info_result kinds.now out.new }
+{
+    let next = kinds[1];
+    let mut i_ws: usize = 1;
+    let mut found_ws = false;
+    let mut i_cm: usize = 1;
+    let mut found_cm = false;
+    let mut idx: usize = 1;
+
+    while idx < kinds.len() {
+        let k = kinds[idx];
+        if k == 0 {
+            if !found_ws {
+                i_ws = idx;
+                found_ws = true;
+            }
+            if !found_cm {
+                i_cm = idx;
+                found_cm = true;
+            }
+            break;
+        }
+        if !found_ws && k != 1 {
+            i_ws = idx;
+            found_ws = true;
+        }
+        if !found_cm && k != 1 && k != 2 {
+            i_cm = idx;
+            found_cm = true;
+            break;
+        }
+        idx += 1;
+    }
+
+    if !found_ws {
+        i_ws = kinds.len();
+    }
+    if !found_cm {
+        i_cm = kinds.len();
+    }
+
+    let post_ws = if i_ws < kinds.len() { kinds[i_ws] } else { 0 };
+    let post_cm = if i_cm < kinds.len() { kinds[i_cm] } else { 0 };
+    let skipped = if post_cm == 3 {
+        if i_cm > 1 { 1u8 } else { 0u8 }
+    } else if i_ws > 1 {
+        1u8
+    } else {
+        0u8
+    };
+
+    out[0] = next;
+    out[1] = post_ws;
+    out[2] = post_cm;
+    out[3] = skipped;
+}
+
+#[test]
+fn test_base_smoke() {
+    let lines: [u64; 4] = [0, 10, 25, 40];
+    let mut span: [u64; 4] = [0, 0, 0, 0];
+    let ok = make_span_base(&lines, 12, 18, &mut span);
+    assert!(ok == 1 && span[0] == 1 && span[1] == 2 && span[2] == 1 && span[3] == 8);
+
+    let kw: [u32; 5] = [105, 115, 110, 111, 116];
+    assert!(classify_keyword_base(&kw) == 5);
+
+    let kinds: [u8; 4] = [6, 4, 5, 1];
+    assert!(line_flags_base(&kinds) == 3);
+
+    let mut peek: [u8; 4] = [0, 0, 0, 0];
+    let pk: [u8; 4] = [6, 1, 2, 3];
+    peek_info_base(&pk, &mut peek);
+    assert!(peek[0] == 1 && peek[1] == 2 && peek[2] == 3 && peek[3] == 1);
+}

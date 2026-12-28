@@ -1,0 +1,10 @@
+bazel-*
+.bazelrc.local
+build/
+MODULE.bazel.lock
+*.o
+*.su
+*.so
+target/
+rust_harness/Cargo.lock
+rust_harness/target/

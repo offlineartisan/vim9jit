@@ -1,0 +1,43 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from native.List use get_or
+from Rattle.vim9jit_base.specs use
+    b2n, first_non_ws_comment_idx, first_non_ws_idx, line_flags_spec, line_has
+from Rattle.vim9jit_opt.crate.given use
+    find_first_gt_opt-given, line_flags_opt-given, peek_info_opt-given
+
+abbrev pub find_first_gt_opt {𝓁} : find_first_gt_opt-given {𝓁, _}
+find_first_gt_opt = record {
+  loop-lo = λ now.
+    (now.lo ≤ now.hi)
+    × (now.hi ≤ length now.lines.now)
+    × ((j : ℕ) → j < now.lo → get_or now.lines.now j 0 ≤ now.p)
+    × ((j : ℕ) → now.hi ≤ j → j < length now.lines.now → now.p < get_or now.lines.now j 0);
+  loop-lo-measure = λ now. now.hi - now.lo;
+}
+
+abbrev pub line_flags_opt {𝓁} : line_flags_opt-given {𝓁, _}
+line_flags_opt = record {
+  loop-k = λ now.
+    ((now.has_lparen || line_has 4 now.k-iterator) ≡ line_has 4 now.kinds.now)
+    × ((now.has_assign || line_has 5 now.k-iterator) ≡ line_has 5 now.kinds.now)
+    × ((now.has_arrow || line_has 3 now.k-iterator) ≡ line_has 3 now.kinds.now);
+}
+
+abbrev pub peek_info_opt {𝓁} : peek_info_opt-given {𝓁, _}
+peek_info_opt = record {
+  loop-idx = λ now.
+    (1 ≤ now.idx)
+    × (now.idx ≤ length now.kinds.now)
+    × (now.found_ws ≡ false → (j : ℕ) → 1 ≤ j → j < now.idx → eqb (get_or now.kinds.now j 0) 1 ≡ true)
+    × (now.found_ws ≡ true → first_non_ws_idx now.kinds.now 1 now.i_ws)
+    × (now.found_cm ≡ false → (j : ℕ) → 1 ≤ j → j < now.idx → (eqb (get_or now.kinds.now j 0) 1 || eqb (get_or now.kinds.now j 0) 2) ≡ true)
+    × (now.found_cm ≡ true → first_non_ws_comment_idx now.kinds.now 1 now.i_cm);
+  loop-idx-measure = λ now. length now.kinds - now.idx;
+}
